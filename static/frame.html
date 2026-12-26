@@ -1,0 +1,2021 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+<title>Ember Frame</title>
+<style>
+  * {
+    box-sizing: border-box;
+    margin: 0;
+    padding: 0;
+    -webkit-tap-highlight-color: rgba(255, 122, 26, 0.25);
+    -webkit-user-select: none;
+    user-select: none;
+  }
+  html, body {
+    width: 100%;
+    height: 100%;
+    overflow: hidden;
+    background: #0f1115;
+    color: #e8e8e8;
+    font-family: "Roboto", "Droid Sans", sans-serif;
+  }
+  .hidden { display: none !important; }
+
+  /* ---- Root shell ---- */
+  #app {
+    position: relative;
+    width: 100%;
+    height: 100%;
+    overflow: hidden;
+    background: #0f1115;
+  }
+
+  /* ---- Offline pill ---- */
+  #offline-pill {
+    position: fixed;
+    top: 12px;
+    right: 12px;
+    z-index: 500;
+    background: rgba(26, 29, 36, 0.92);
+    border: 1px solid #f87171;
+    color: #fca5a5;
+    padding: 6px 14px;
+    border-radius: 20px;
+    font-size: 13px;
+    font-weight: 700;
+  }
+
+  /* ---- Top alert / voice toast banner ---- */
+  #alert-banner {
+    position: fixed;
+    top: 14px;
+    left: 16px;
+    right: 16px;
+    z-index: 450;
+    background: rgba(26, 29, 36, 0.96);
+    border: 2px solid #ff7a1a;
+    border-radius: 14px;
+    padding: 12px 16px;
+    display: -webkit-flex;
+    display: flex;
+    -webkit-align-items: center;
+    align-items: center;
+    -webkit-justify-content: space-between;
+    justify-content: space-between;
+    box-shadow: 0 8px 28px rgba(0, 0, 0, 0.65);
+  }
+  #alert-banner.person {
+    border-color: #f87171;
+    background: rgba(48, 20, 22, 0.96);
+  }
+  #alert-text {
+    font-size: 20px;
+    font-weight: 700;
+    color: #e8e8e8;
+    margin-right: 14px;
+    -webkit-flex: 1;
+    flex: 1;
+  }
+  #alert-dismiss {
+    background: #ff7a1a;
+    color: #0f1115;
+    border: none;
+    border-radius: 10px;
+    padding: 10px 20px;
+    font-size: 16px;
+    font-weight: 700;
+    min-width: 100px;
+    min-height: 44px;
+  }
+  #alert-banner.person #alert-dismiss {
+    background: #f87171;
+    color: #0f1115;
+  }
+
+  /* ---- Shared header for panel views ---- */
+  .view {
+    position: absolute;
+    top: 0;
+    right: 0;
+    bottom: 0;
+    left: 0;
+    overflow: hidden;
+  }
+  .panel-view {
+    display: -webkit-flex;
+    display: flex;
+    -webkit-flex-direction: column;
+    flex-direction: column;
+    background: #0f1115;
+  }
+  .topbar {
+    display: -webkit-flex;
+    display: flex;
+    -webkit-align-items: center;
+    align-items: center;
+    -webkit-justify-content: space-between;
+    justify-content: space-between;
+    padding: 12px 18px;
+    background: #1a1d24;
+    border-bottom: 1px solid #262a33;
+    -webkit-flex: 0 0 auto;
+    flex: 0 0 auto;
+  }
+  .brand-wrap {
+    display: -webkit-flex;
+    display: flex;
+    -webkit-align-items: baseline;
+    align-items: baseline;
+  }
+  .brand-name {
+    font-size: 22px;
+    font-weight: 700;
+    color: #ff7a1a;
+    margin-right: 12px;
+  }
+  .brand-clock {
+    font-size: 18px;
+    font-weight: 700;
+    color: #e8e8e8;
+  }
+  .tabs {
+    display: -webkit-flex;
+    display: flex;
+    -webkit-align-items: center;
+    align-items: center;
+  }
+  .tab-btn {
+    background: #22262f;
+    color: #e8e8e8;
+    border: 1px solid #333a46;
+    border-radius: 10px;
+    padding: 10px 16px;
+    font-size: 15px;
+    font-weight: 700;
+    margin-left: 8px;
+    min-height: 44px;
+  }
+  .tab-btn.active {
+    background: #ff7a1a;
+    color: #0f1115;
+    border-color: #ff7a1a;
+  }
+  .tab-btn.alerts-on {
+    border-color: #4ade80;
+    color: #4ade80;
+  }
+  .tab-btn.alerts-off {
+    border-color: #4a505c;
+    color: #8a8f98;
+  }
+  .panel-body {
+    -webkit-flex: 1;
+    flex: 1;
+    overflow-y: auto;
+    padding: 16px 18px;
+    min-height: 0;
+  }
+
+  /* ---- MODE 1: PHOTOS / AMBIENT ---- */
+  #view-photos {
+    background: #0f1115;
+  }
+  .photo-stage {
+    position: absolute;
+    top: 0;
+    right: 0;
+    bottom: 0;
+    left: 0;
+    background: #090b0e;
+    overflow: hidden;
+  }
+  .slide-layer {
+    position: absolute;
+    top: 0;
+    right: 0;
+    bottom: 0;
+    left: 0;
+    opacity: 0;
+    -webkit-transition: opacity 0.9s ease;
+    transition: opacity 0.9s ease;
+  }
+  .slide-layer.visible {
+    opacity: 1;
+  }
+  .slide-bg {
+    position: absolute;
+    top: 0;
+    right: 0;
+    bottom: 0;
+    left: 0;
+    background-size: cover;
+    background-position: center center;
+    opacity: 0.24;
+  }
+  .slide-fg {
+    position: absolute;
+    top: 0;
+    right: 0;
+    bottom: 0;
+    left: 0;
+    margin: auto;
+    max-width: 100%;
+    max-height: 100%;
+    display: block;
+  }
+  .photo-scrim {
+    position: absolute;
+    left: 0;
+    right: 0;
+    bottom: 0;
+    height: 240px;
+    background: -webkit-linear-gradient(top, rgba(0, 0, 0, 0), rgba(0, 0, 0, 0.78));
+    background: linear-gradient(to bottom, rgba(0, 0, 0, 0), rgba(0, 0, 0, 0.78));
+    pointer-events: none;
+  }
+  .glance-card {
+    position: absolute;
+    left: 24px;
+    bottom: 24px;
+    z-index: 20;
+    background: rgba(15, 17, 21, 0.68);
+    border: 1px solid rgba(234, 182, 118, 0.25);
+    border-radius: 16px;
+    padding: 16px 22px;
+    max-width: 520px;
+    pointer-events: none;
+  }
+  .glance-time {
+    font-size: 56px;
+    font-weight: 700;
+    line-height: 1;
+    color: #ffffff;
+    letter-spacing: -1px;
+  }
+  .glance-date {
+    font-size: 18px;
+    color: #eab676;
+    margin-top: 6px;
+    font-weight: 400;
+  }
+  .glance-weather {
+    font-size: 20px;
+    color: #e8e8e8;
+    margin-top: 10px;
+    font-weight: 700;
+  }
+  .glance-meta {
+    font-size: 15px;
+    color: #cfd4dc;
+    margin-top: 6px;
+  }
+  .glance-meta span.lbl {
+    color: #ff7a1a;
+    font-weight: 700;
+  }
+
+  /* ---- Empty Photos: Ember Hearth Ambient ---- */
+  .hearth-stage {
+    position: absolute;
+    top: 0;
+    right: 0;
+    bottom: 0;
+    left: 0;
+    background: -webkit-radial-gradient(20% 25%, circle, rgba(255, 122, 26, 0.24), rgba(15, 17, 21, 0) 58%),
+                -webkit-radial-gradient(82% 72%, circle, rgba(234, 182, 118, 0.14), rgba(15, 17, 21, 0) 52%),
+                #0f1115;
+    background: radial-gradient(circle at 20% 25%, rgba(255, 122, 26, 0.24), rgba(15, 17, 21, 0) 58%),
+                radial-gradient(circle at 82% 72%, rgba(234, 182, 118, 0.14), rgba(15, 17, 21, 0) 52%),
+                #0f1115;
+    display: -webkit-flex;
+    display: flex;
+    -webkit-flex-direction: column;
+    flex-direction: column;
+    -webkit-justify-content: space-between;
+    justify-content: space-between;
+    padding: 36px 40px 98px 40px;
+  }
+  .hearth-top {
+    display: -webkit-flex;
+    display: flex;
+    -webkit-align-items: center;
+    align-items: center;
+    -webkit-justify-content: space-between;
+    justify-content: space-between;
+  }
+  .hearth-brand {
+    font-size: 26px;
+    font-weight: 700;
+    color: #ff7a1a;
+  }
+  .hearth-sub {
+    font-size: 16px;
+    color: #eab676;
+    font-style: italic;
+    margin-left: 14px;
+  }
+  .hearth-main {
+    display: -webkit-flex;
+    display: flex;
+    -webkit-align-items: center;
+    align-items: center;
+    -webkit-justify-content: space-between;
+    justify-content: space-between;
+  }
+  .hearth-clock-box {
+    -webkit-flex: 1.25;
+    flex: 1.25;
+    padding-right: 28px;
+  }
+  .hearth-time {
+    font-size: 124px;
+    font-weight: 700;
+    line-height: 0.96;
+    color: #ffffff;
+    letter-spacing: -3px;
+  }
+  .hearth-ampm {
+    font-size: 34px;
+    color: #eab676;
+    font-weight: 700;
+    margin-left: 8px;
+  }
+  .hearth-date {
+    font-size: 28px;
+    color: #eab676;
+    margin-top: 14px;
+  }
+  .hearth-badges {
+    display: -webkit-flex;
+    display: flex;
+    -webkit-flex-wrap: wrap;
+    flex-wrap: wrap;
+    margin-top: 22px;
+  }
+  .hearth-badge {
+    background: rgba(26, 29, 36, 0.85);
+    border: 1px solid #333a46;
+    border-radius: 12px;
+    padding: 10px 16px;
+    font-size: 16px;
+    color: #e8e8e8;
+    margin-right: 12px;
+    margin-bottom: 10px;
+  }
+  .hearth-badge strong {
+    color: #ff7a1a;
+  }
+  .hearth-cards {
+    -webkit-flex: 0.95;
+    flex: 0.95;
+    display: -webkit-flex;
+    display: flex;
+    -webkit-flex-direction: column;
+    flex-direction: column;
+  }
+  .h-card {
+    background: rgba(26, 29, 36, 0.86);
+    border: 1px solid #2e3440;
+    border-radius: 16px;
+    padding: 18px 22px;
+    margin-bottom: 14px;
+  }
+  .h-card:last-child {
+    margin-bottom: 0;
+  }
+  .h-card-label {
+    font-size: 13px;
+    font-weight: 700;
+    text-transform: uppercase;
+    letter-spacing: 1px;
+    color: #ff7a1a;
+    margin-bottom: 6px;
+  }
+  .h-weather-row {
+    display: -webkit-flex;
+    display: flex;
+    -webkit-align-items: center;
+    align-items: center;
+  }
+  .h-weather-temp {
+    font-size: 46px;
+    font-weight: 700;
+    color: #ffffff;
+    margin-right: 16px;
+  }
+  .h-weather-desc {
+    font-size: 18px;
+    color: #e8e8e8;
+    font-weight: 700;
+  }
+  .h-weather-hilo {
+    font-size: 15px;
+    color: #eab676;
+    margin-top: 3px;
+  }
+  .h-card-val {
+    font-size: 22px;
+    font-weight: 700;
+    color: #e8e8e8;
+  }
+  .h-card-sub {
+    font-size: 14px;
+    color: #8a8f98;
+    margin-top: 4px;
+  }
+  .hearth-tip {
+    font-size: 14px;
+    color: #8a8f98;
+    text-align: center;
+  }
+
+  /* ---- Floating Touch Dock (photos/ambient) ---- */
+  #photo-dock {
+    position: fixed;
+    left: 50%;
+    bottom: 20px;
+    margin-left: -340px;
+    width: 680px;
+    z-index: 300;
+    background: rgba(20, 23, 29, 0.92);
+    border: 1px solid #333a46;
+    border-radius: 18px;
+    padding: 10px 12px;
+    display: -webkit-flex;
+    display: flex;
+    -webkit-align-items: center;
+    align-items: center;
+    -webkit-justify-content: center;
+    justify-content: center;
+    box-shadow: 0 10px 30px rgba(0, 0, 0, 0.6);
+  }
+  .dock-btn {
+    background: #22262f;
+    color: #e8e8e8;
+    border: 1px solid #333a46;
+    border-radius: 12px;
+    padding: 11px 14px;
+    font-size: 15px;
+    font-weight: 700;
+    margin: 0 4px;
+    min-height: 46px;
+    -webkit-flex: 1;
+    flex: 1;
+    white-space: nowrap;
+  }
+  .dock-btn.active {
+    background: #ff7a1a;
+    color: #0f1115;
+    border-color: #ff7a1a;
+  }
+  .dock-btn.alerts-on {
+    border-color: #4ade80;
+    color: #4ade80;
+  }
+  .dock-btn.alerts-off {
+    border-color: #4a505c;
+    color: #8a8f98;
+  }
+
+  /* ---- MODE 2: KITCHEN ---- */
+  .kitchen-split {
+    display: -webkit-flex;
+    display: flex;
+    -webkit-flex-direction: row;
+    flex-direction: row;
+    height: 100%;
+    min-height: 0;
+  }
+  .kitchen-col {
+    -webkit-flex: 1;
+    flex: 1;
+    display: -webkit-flex;
+    display: flex;
+    -webkit-flex-direction: column;
+    flex-direction: column;
+    min-height: 0;
+    background: #1a1d24;
+    border: 1px solid #262a33;
+    border-radius: 14px;
+    padding: 16px;
+    overflow: hidden;
+  }
+  .kitchen-col.left {
+    margin-right: 16px;
+  }
+  .section-title {
+    font-size: 18px;
+    font-weight: 700;
+    color: #ff7a1a;
+    margin-bottom: 12px;
+    -webkit-flex: 0 0 auto;
+    flex: 0 0 auto;
+  }
+  .scroll-list {
+    -webkit-flex: 1;
+    flex: 1;
+    overflow-y: auto;
+    -webkit-overflow-scrolling: touch;
+  }
+  .tonight-card {
+    background: #2b2117;
+    border: 1px solid #ff7a1a;
+    border-radius: 12px;
+    padding: 14px 16px;
+    margin-bottom: 14px;
+    -webkit-flex: 0 0 auto;
+    flex: 0 0 auto;
+  }
+  .tonight-label {
+    font-size: 12px;
+    font-weight: 700;
+    text-transform: uppercase;
+    letter-spacing: 1px;
+    color: #eab676;
+  }
+  .tonight-meal {
+    font-size: 24px;
+    font-weight: 700;
+    color: #ffffff;
+    margin-top: 4px;
+  }
+  .meal-row {
+    display: -webkit-flex;
+    display: flex;
+    -webkit-align-items: center;
+    align-items: center;
+    background: #22262f;
+    border-radius: 10px;
+    padding: 12px 14px;
+    margin-bottom: 8px;
+  }
+  .meal-row.today {
+    border: 1px solid #ff7a1a;
+  }
+  .meal-day {
+    width: 118px;
+    font-size: 15px;
+    font-weight: 700;
+    color: #eab676;
+    -webkit-flex: 0 0 auto;
+    flex: 0 0 auto;
+  }
+  .meal-val {
+    font-size: 16px;
+    color: #e8e8e8;
+    -webkit-flex: 1;
+    flex: 1;
+  }
+  .meal-val.empty {
+    color: #6b7280;
+  }
+
+  /* ---- Touch checklist rows (grocery & chores) ---- */
+  .check-row {
+    display: -webkit-flex;
+    display: flex;
+    -webkit-align-items: center;
+    align-items: center;
+    background: #22262f;
+    border: 1px solid #2d323e;
+    border-radius: 12px;
+    padding: 12px 14px;
+    margin-bottom: 10px;
+    min-height: 58px;
+    cursor: pointer;
+  }
+  .check-row.done {
+    opacity: 0.55;
+  }
+  .check-box {
+    width: 30px;
+    height: 30px;
+    border-radius: 8px;
+    border: 2px solid #ff7a1a;
+    background: #14161c;
+    color: #0f1115;
+    font-size: 20px;
+    font-weight: 700;
+    line-height: 26px;
+    text-align: center;
+    margin-right: 14px;
+    -webkit-flex: 0 0 auto;
+    flex: 0 0 auto;
+  }
+  .check-row.done .check-box {
+    background: #4ade80;
+    border-color: #4ade80;
+    color: #0f1115;
+  }
+  .check-text {
+    font-size: 19px;
+    color: #e8e8e8;
+    -webkit-flex: 1;
+    flex: 1;
+  }
+  .check-row.done .check-text {
+    text-decoration: line-through;
+    color: #8a8f98;
+  }
+  .check-meta {
+    font-size: 14px;
+    color: #8a8f98;
+    margin-top: 2px;
+  }
+  .pill {
+    display: inline-block;
+    border-radius: 10px;
+    padding: 4px 10px;
+    font-size: 13px;
+    font-weight: 700;
+    margin-left: 8px;
+    color: #0f1115;
+    -webkit-flex: 0 0 auto;
+    flex: 0 0 auto;
+  }
+  .star-tag {
+    color: #eab676;
+    font-size: 15px;
+    font-weight: 700;
+    margin-left: 10px;
+    -webkit-flex: 0 0 auto;
+    flex: 0 0 auto;
+  }
+  .empty-state {
+    color: #8a8f98;
+    font-size: 18px;
+    text-align: center;
+    padding: 36px 16px;
+  }
+
+  /* ---- MODE 3: CHORES ---- */
+  .family-bar {
+    display: -webkit-flex;
+    display: flex;
+    -webkit-flex-wrap: wrap;
+    flex-wrap: wrap;
+    margin-bottom: 14px;
+    -webkit-flex: 0 0 auto;
+    flex: 0 0 auto;
+  }
+  .member-chip {
+    display: -webkit-flex;
+    display: flex;
+    -webkit-align-items: center;
+    align-items: center;
+    background: #1a1d24;
+    border: 1px solid #2e3440;
+    border-radius: 14px;
+    padding: 10px 16px;
+    margin-right: 12px;
+    margin-bottom: 8px;
+  }
+  .member-dot {
+    width: 14px;
+    height: 14px;
+    border-radius: 50%;
+    margin-right: 10px;
+  }
+  .member-name {
+    font-size: 18px;
+    font-weight: 700;
+    color: #e8e8e8;
+    margin-right: 12px;
+  }
+  .member-stars {
+    font-size: 18px;
+    font-weight: 700;
+    color: #eab676;
+  }
+  .chores-box {
+    background: #1a1d24;
+    border: 1px solid #262a33;
+    border-radius: 14px;
+    padding: 16px;
+    -webkit-flex: 1;
+    flex: 1;
+    display: -webkit-flex;
+    display: flex;
+    -webkit-flex-direction: column;
+    flex-direction: column;
+    min-height: 0;
+  }
+
+  /* ---- MODE 4: CAMERAS ---- */
+  .cam-toolbar {
+    display: -webkit-flex;
+    display: flex;
+    -webkit-align-items: center;
+    align-items: center;
+    -webkit-justify-content: space-between;
+    justify-content: space-between;
+    margin-bottom: 12px;
+    -webkit-flex: 0 0 auto;
+    flex: 0 0 auto;
+  }
+  .status-line {
+    display: -webkit-flex;
+    display: flex;
+    -webkit-align-items: center;
+    align-items: center;
+    font-size: 16px;
+    color: #cfd4dc;
+  }
+  .status-dot {
+    width: 11px;
+    height: 11px;
+    border-radius: 50%;
+    background: #8a8f98;
+    margin-right: 8px;
+  }
+  .status-dot.on { background: #4ade80; }
+  .status-dot.off { background: #f87171; }
+  .cam-actions {
+    display: -webkit-flex;
+    display: flex;
+  }
+  .cam-wrap {
+    display: -webkit-flex;
+    display: flex;
+    -webkit-flex-wrap: wrap;
+    flex-wrap: wrap;
+    margin-bottom: 14px;
+  }
+  .cam-card {
+    background: #1a1d24;
+    border: 1px solid #2d323e;
+    border-radius: 12px;
+    overflow: hidden;
+    width: 48%;
+    margin-right: 2%;
+    margin-bottom: 14px;
+  }
+  .cam-card.focused {
+    width: 100%;
+    margin-right: 0;
+  }
+  .cam-head {
+    display: -webkit-flex;
+    display: flex;
+    -webkit-align-items: center;
+    align-items: center;
+    -webkit-justify-content: space-between;
+    justify-content: space-between;
+    padding: 8px 12px;
+    border-bottom: 1px solid #262a33;
+  }
+  .cam-name {
+    font-size: 16px;
+    font-weight: 700;
+    color: #e8e8e8;
+  }
+  .cam-stamp {
+    font-size: 13px;
+    color: #8a8f98;
+  }
+  .cam-img-box {
+    position: relative;
+    width: 100%;
+    height: 280px;
+    background: #0a0c10;
+    text-align: center;
+  }
+  .cam-card.focused .cam-img-box {
+    height: 490px;
+  }
+  .cam-img {
+    position: absolute;
+    top: 0;
+    right: 0;
+    bottom: 0;
+    left: 0;
+    margin: auto;
+    max-width: 100%;
+    max-height: 100%;
+  }
+  .cam-offline-card {
+    background: #1a1d24;
+    border: 1px solid #3a2a2a;
+    border-radius: 14px;
+    padding: 40px 24px;
+    text-align: center;
+    width: 100%;
+  }
+  .cam-offline-title {
+    font-size: 24px;
+    font-weight: 700;
+    color: #e8e8e8;
+    margin-bottom: 8px;
+  }
+  .cam-offline-sub {
+    font-size: 16px;
+    color: #8a8f98;
+  }
+  .events-box {
+    background: #1a1d24;
+    border: 1px solid #262a33;
+    border-radius: 14px;
+    padding: 12px 16px;
+  }
+  .ev-row {
+    display: -webkit-flex;
+    display: flex;
+    -webkit-align-items: center;
+    align-items: center;
+    padding: 8px 0;
+    border-top: 1px solid #262a33;
+    font-size: 15px;
+  }
+  .ev-row:first-child {
+    border-top: none;
+  }
+  .ev-label {
+    font-weight: 700;
+    color: #eab676;
+    width: 110px;
+  }
+  .ev-time {
+    color: #cfd4dc;
+    -webkit-flex: 1;
+    flex: 1;
+  }
+  .ev-cam {
+    color: #8a8f98;
+  }
+
+  /* ---- Portrait (800x1280) layout ---- */
+  @media (orientation: portrait) {
+    .topbar {
+      -webkit-flex-direction: column;
+      flex-direction: column;
+      -webkit-align-items: stretch;
+      align-items: stretch;
+    }
+    .brand-wrap {
+      margin-bottom: 10px;
+      -webkit-justify-content: space-between;
+      justify-content: space-between;
+    }
+    .tabs {
+      -webkit-justify-content: space-between;
+      justify-content: space-between;
+    }
+    .tab-btn {
+      margin-left: 0;
+      margin-right: 6px;
+      padding: 10px 10px;
+      font-size: 14px;
+      -webkit-flex: 1;
+      flex: 1;
+    }
+    .tab-btn:last-child {
+      margin-right: 0;
+    }
+    .hearth-stage {
+      padding: 28px 24px 102px 24px;
+    }
+    .hearth-main {
+      -webkit-flex-direction: column;
+      flex-direction: column;
+      -webkit-align-items: stretch;
+      align-items: stretch;
+    }
+    .hearth-clock-box {
+      padding-right: 0;
+      margin-bottom: 24px;
+    }
+    .hearth-time {
+      font-size: 98px;
+    }
+    .kitchen-split {
+      -webkit-flex-direction: column;
+      flex-direction: column;
+    }
+    .kitchen-col.left {
+      margin-right: 0;
+      margin-bottom: 14px;
+    }
+    .cam-card {
+      width: 100%;
+      margin-right: 0;
+    }
+    .cam-card.focused .cam-img-box {
+      height: 520px;
+    }
+    #photo-dock {
+      width: 740px;
+      margin-left: -370px;
+    }
+  }
+</style>
+</head>
+<body>
+<div id="app">
+  <div id="offline-pill" class="hidden">Reconnecting to Ember...</div>
+
+  <div id="alert-banner" class="hidden">
+    <div id="alert-text"></div>
+    <button id="alert-dismiss" type="button">Dismiss</button>
+  </div>
+
+  <!-- MODE 1: PHOTOS / AMBIENT -->
+  <div id="view-photos" class="view">
+    <div id="photo-stage" class="photo-stage hidden">
+      <div id="slide-a" class="slide-layer">
+        <div id="slide-a-bg" class="slide-bg"></div>
+        <img id="slide-a-fg" class="slide-fg" alt="">
+      </div>
+      <div id="slide-b" class="slide-layer">
+        <div id="slide-b-bg" class="slide-bg"></div>
+        <img id="slide-b-fg" class="slide-fg" alt="">
+      </div>
+      <div class="photo-scrim"></div>
+      <div class="glance-card">
+        <div id="g-time" class="glance-time">--:--</div>
+        <div id="g-date" class="glance-date"></div>
+        <div id="g-weather" class="glance-weather"></div>
+        <div id="g-dinner" class="glance-meta hidden"></div>
+        <div id="g-event" class="glance-meta hidden"></div>
+      </div>
+    </div>
+
+    <div id="hearth-stage" class="hearth-stage">
+      <div class="hearth-top">
+        <div class="brand-wrap">
+          <span class="hearth-brand">Ember</span>
+          <span class="hearth-sub">Companion Frame</span>
+        </div>
+        <div id="h-alerts-status" class="hearth-badge" style="margin:0;">Alerts: ON</div>
+      </div>
+
+      <div class="hearth-main">
+        <div class="hearth-clock-box">
+          <div>
+            <span id="h-time" class="hearth-time">--:--</span><span id="h-ampm" class="hearth-ampm"></span>
+          </div>
+          <div id="h-date" class="hearth-date">Loading...</div>
+          <div class="hearth-badges">
+            <div class="hearth-badge" id="h-grocery-badge">Grocery: <strong>0</strong> open</div>
+            <div class="hearth-badge" id="h-chores-badge">Chores: <strong>0</strong> open</div>
+            <div class="hearth-badge" id="h-cam-badge">Cameras: offline</div>
+          </div>
+        </div>
+
+        <div class="hearth-cards">
+          <div class="h-card">
+            <div class="h-card-label">Weather</div>
+            <div class="h-weather-row">
+              <div id="h-temp" class="h-weather-temp">--&deg;</div>
+              <div>
+                <div id="h-wdesc" class="h-weather-desc">Honolulu</div>
+                <div id="h-whilo" class="h-weather-hilo"></div>
+              </div>
+            </div>
+          </div>
+          <div class="h-card">
+            <div class="h-card-label">Tonight's Dinner</div>
+            <div id="h-dinner" class="h-card-val">Not planned yet</div>
+          </div>
+          <div class="h-card">
+            <div class="h-card-label">Next Up</div>
+            <div id="h-event" class="h-card-val">Calendar is clear</div>
+            <div id="h-event-sub" class="h-card-sub"></div>
+          </div>
+        </div>
+      </div>
+
+      <div class="hearth-tip">Add photos via Ember or Syncthing to start the photo slideshow.</div>
+    </div>
+
+    <div id="photo-dock">
+      <button type="button" class="dock-btn active" data-nav="photos">Photos</button>
+      <button type="button" class="dock-btn" data-nav="kitchen">Kitchen</button>
+      <button type="button" class="dock-btn" data-nav="chores">Chores</button>
+      <button type="button" class="dock-btn" data-nav="cameras">Cameras</button>
+      <button type="button" class="dock-btn" id="dock-next">Next</button>
+      <button type="button" class="dock-btn alerts-on" id="dock-alerts">Alerts: ON</button>
+    </div>
+  </div>
+
+  <!-- MODE 2: KITCHEN -->
+  <div id="view-kitchen" class="view panel-view hidden">
+    <div class="topbar">
+      <div class="brand-wrap">
+        <span class="brand-name">Ember Kitchen</span>
+        <span class="brand-clock" id="k-clock">--:--</span>
+      </div>
+      <div class="tabs">
+        <button type="button" class="tab-btn" data-nav="photos">Photos</button>
+        <button type="button" class="tab-btn active" data-nav="kitchen">Kitchen</button>
+        <button type="button" class="tab-btn" data-nav="chores">Chores</button>
+        <button type="button" class="tab-btn" data-nav="cameras">Cameras</button>
+        <button type="button" class="tab-btn alerts-on" data-alerts-toggle="1">Alerts: ON</button>
+      </div>
+    </div>
+    <div class="panel-body">
+      <div class="kitchen-split">
+        <div class="kitchen-col left">
+          <div class="section-title">Meal Plan</div>
+          <div class="tonight-card">
+            <div class="tonight-label" id="k-tonight-label">Tonight's Dinner</div>
+            <div class="tonight-meal" id="k-tonight-val">Not planned yet</div>
+          </div>
+          <div class="scroll-list" id="k-meals-list"></div>
+        </div>
+        <div class="kitchen-col">
+          <div class="section-title">Grocery List (Tap to check off)</div>
+          <div class="scroll-list" id="k-grocery-list"></div>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <!-- MODE 3: CHORES -->
+  <div id="view-chores" class="view panel-view hidden">
+    <div class="topbar">
+      <div class="brand-wrap">
+        <span class="brand-name">Ember Chores</span>
+        <span class="brand-clock" id="c-clock">--:--</span>
+      </div>
+      <div class="tabs">
+        <button type="button" class="tab-btn" data-nav="photos">Photos</button>
+        <button type="button" class="tab-btn" data-nav="kitchen">Kitchen</button>
+        <button type="button" class="tab-btn active" data-nav="chores">Chores</button>
+        <button type="button" class="tab-btn" data-nav="cameras">Cameras</button>
+        <button type="button" class="tab-btn alerts-on" data-alerts-toggle="1">Alerts: ON</button>
+      </div>
+    </div>
+    <div class="panel-body" style="display:-webkit-flex; display:flex; -webkit-flex-direction:column; flex-direction:column;">
+      <div class="family-bar" id="c-family-bar"></div>
+      <div class="chores-box">
+        <div class="section-title">Chores (Tap to complete)</div>
+        <div class="scroll-list" id="c-chores-list"></div>
+      </div>
+    </div>
+  </div>
+
+  <!-- MODE 4: CAMERAS -->
+  <div id="view-cameras" class="view panel-view hidden">
+    <div class="topbar">
+      <div class="brand-wrap">
+        <span class="brand-name">Ember Cameras</span>
+        <span class="brand-clock" id="m-clock">--:--</span>
+      </div>
+      <div class="tabs">
+        <button type="button" class="tab-btn" data-nav="photos">Photos</button>
+        <button type="button" class="tab-btn" data-nav="kitchen">Kitchen</button>
+        <button type="button" class="tab-btn" data-nav="chores">Chores</button>
+        <button type="button" class="tab-btn active" data-nav="cameras">Cameras</button>
+        <button type="button" class="tab-btn alerts-on" data-alerts-toggle="1">Alerts: ON</button>
+      </div>
+    </div>
+    <div class="panel-body">
+      <div class="cam-toolbar">
+        <div class="status-line">
+          <span id="m-dot" class="status-dot"></span>
+          <span id="m-status">Checking cameras...</span>
+        </div>
+        <div class="cam-actions">
+          <button type="button" id="m-all-btn" class="tab-btn hidden" style="margin-left:0;">All Cameras</button>
+          <button type="button" id="m-photos-btn" class="tab-btn">Back to Photos</button>
+        </div>
+      </div>
+      <div class="cam-wrap" id="m-cam-grid"></div>
+      <div class="events-box">
+        <div class="section-title" style="margin-bottom:6px;">Recent Detections</div>
+        <div id="m-events-list"><div class="empty-state" style="padding:14px;">Loading...</div></div>
+      </div>
+    </div>
+  </div>
+</div>
+
+<script>
+(function () {
+  var DAYS = ['Sunday', 'Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Friday', 'Saturday'];
+  var MEAL_DAYS = ['Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Friday', 'Saturday', 'Sunday'];
+  var MONTHS = ['January', 'February', 'March', 'April', 'May', 'June', 'July', 'August', 'September', 'October', 'November', 'December'];
+
+  var WEATHER_TEXT = {
+    0: 'Clear',
+    1: 'Mostly Clear',
+    2: 'Partly Cloudy',
+    3: 'Overcast',
+    45: 'Fog',
+    48: 'Fog',
+    51: 'Light Drizzle',
+    53: 'Drizzle',
+    55: 'Heavy Drizzle',
+    61: 'Light Rain',
+    63: 'Rain',
+    65: 'Heavy Rain',
+    71: 'Snow',
+    80: 'Rain Showers',
+    81: 'Showers',
+    82: 'Heavy Showers',
+    95: 'Thunderstorm'
+  };
+
+  var state = {
+    mode: 'photos',
+    focusedCamera: '',
+    bannerText: '',
+    bannerIsPerson: false,
+    bannerFromServer: false,
+    motionAlerts: true,
+    timeFormat: '12h',
+    lastServerUpdatedAt: null,
+    photos: [],
+    photoIndex: 0,
+    activeLayer: 'a',
+    weather: null,
+    meals: {},
+    calendar: [],
+    grocery: [],
+    chores: [],
+    family: [],
+    camerasAvailable: false,
+    cameras: [],
+    camEvents: [],
+    seenEventIds: {},
+    eventsPrimed: false,
+    lastAlertByCam: {},
+    failCount: 0,
+    camFailTimer: 0,
+    dockTimer: null,
+    idleTimer: null,
+    alertTimer: null,
+    lastCamKey: '',
+    lastSnapTick: 0,
+    lastMotionPoll: 0,
+    lastEventsPoll: 0,
+    lastPhotoPoll: 0,
+    lastDataPoll: 0,
+    lastSlideAt: 0,
+    lastCamCheckAt: 0
+  };
+
+  function el(id) {
+    return document.getElementById(id);
+  }
+
+  function hasClass(node, cls) {
+    if (!node) return false;
+    return (' ' + node.className + ' ').indexOf(' ' + cls + ' ') !== -1;
+  }
+
+  function addClass(node, cls) {
+    if (!node || hasClass(node, cls)) return;
+    node.className = (node.className ? node.className + ' ' : '') + cls;
+  }
+
+  function removeClass(node, cls) {
+    if (!node || !hasClass(node, cls)) return;
+    node.className = (' ' + node.className + ' ').replace(' ' + cls + ' ', ' ').replace(/^\s+|\s+$/g, '');
+  }
+
+  function esc(s) {
+    if (s === null || s === undefined) return '';
+    return String(s)
+      .replace(/&/g, '&amp;')
+      .replace(/</g, '&lt;')
+      .replace(/>/g, '&gt;')
+      .replace(/"/g, '&quot;')
+      .replace(/'/g, '&#39;');
+  }
+
+  function xhrJson(method, url, body, cb) {
+    var req = new XMLHttpRequest();
+    req.open(method, url, true);
+    req.timeout = 8000;
+    if (body !== null && body !== undefined) {
+      req.setRequestHeader('Content-Type', 'application/json');
+    }
+    req.onreadystatechange = function () {
+      if (req.readyState !== 4) return;
+      if (req.status >= 200 && req.status < 300) {
+        state.failCount = 0;
+        addClass(el('offline-pill'), 'hidden');
+        try {
+          var parsed = req.responseText ? JSON.parse(req.responseText) : {};
+          if (cb) cb(null, parsed);
+        } catch (err) {
+          if (cb) cb(err, null);
+        }
+      } else {
+        state.failCount += 1;
+        if (state.failCount >= 2) {
+          removeClass(el('offline-pill'), 'hidden');
+        }
+        if (cb) cb(new Error('HTTP ' + req.status), null);
+      }
+    };
+    req.ontimeout = function () {
+      state.failCount += 1;
+      if (state.failCount >= 2) {
+        removeClass(el('offline-pill'), 'hidden');
+      }
+      if (cb) cb(new Error('timeout'), null);
+    };
+    req.send(body !== null && body !== undefined ? JSON.stringify(body) : null);
+  }
+
+  function formatTimeParts(d) {
+    var h = d.getHours();
+    var m = d.getMinutes();
+    var mm = m < 10 ? '0' + m : '' + m;
+    if (state.timeFormat === '24h') {
+      var hh = h < 10 ? '0' + h : '' + h;
+      return { hm: hh + ':' + mm, ampm: '', full: hh + ':' + mm };
+    }
+    var ampm = h >= 12 ? 'PM' : 'AM';
+    var h12 = h % 12;
+    if (h12 === 0) h12 = 12;
+    return { hm: h12 + ':' + mm, ampm: ampm, full: h12 + ':' + mm + ' ' + ampm };
+  }
+
+  function formatDate(d) {
+    return DAYS[d.getDay()] + ', ' + MONTHS[d.getMonth()] + ' ' + d.getDate();
+  }
+
+  function relTime(ts) {
+    if (!ts) return '';
+    var secs = Math.floor(new Date().getTime() / 1000 - ts);
+    if (secs < 0) secs = 0;
+    if (secs < 60) return 'just now';
+    if (secs < 3600) return Math.floor(secs / 60) + ' min ago';
+    if (secs < 86400) return Math.floor(secs / 3600) + ' hr ago';
+    return Math.floor(secs / 86400) + ' day(s) ago';
+  }
+
+  function updateClock() {
+    var now = new Date();
+    var t = formatTimeParts(now);
+    var ds = formatDate(now);
+    el('g-time').innerHTML = esc(t.full);
+    el('g-date').innerHTML = esc(ds);
+    el('h-time').innerHTML = esc(t.hm);
+    el('h-ampm').innerHTML = esc(t.ampm);
+    el('h-date').innerHTML = esc(ds);
+    el('k-clock').innerHTML = esc(t.full);
+    el('c-clock').innerHTML = esc(t.full);
+    el('m-clock').innerHTML = esc(t.full);
+  }
+
+  function getTonightMeal() {
+    var dayName = DAYS[new Date().getDay()];
+    return state.meals[dayName] || '';
+  }
+
+  function getNextEvent() {
+    if (!state.calendar || !state.calendar.length) return null;
+    return state.calendar[0];
+  }
+
+  function updateAlertsButtons() {
+    var txt = state.motionAlerts ? 'Alerts: ON' : 'Alerts: OFF';
+    var dockBtn = el('dock-alerts');
+    if (dockBtn) {
+      dockBtn.innerHTML = txt;
+      removeClass(dockBtn, 'alerts-on');
+      removeClass(dockBtn, 'alerts-off');
+      addClass(dockBtn, state.motionAlerts ? 'alerts-on' : 'alerts-off');
+    }
+    var hBadge = el('h-alerts-status');
+    if (hBadge) {
+      hBadge.innerHTML = txt;
+    }
+    var btns = document.getElementsByTagName('button');
+    for (var i = 0; i < btns.length; i++) {
+      if (btns[i].getAttribute('data-alerts-toggle') === '1') {
+        btns[i].innerHTML = txt;
+        removeClass(btns[i], 'alerts-on');
+        removeClass(btns[i], 'alerts-off');
+        addClass(btns[i], state.motionAlerts ? 'alerts-on' : 'alerts-off');
+      }
+    }
+  }
+
+  function showBanner(text, isPerson, fromServer, autoHideSec) {
+    var banner = el('alert-banner');
+    state.bannerText = text || '';
+    state.bannerIsPerson = !!isPerson;
+    state.bannerFromServer = !!fromServer;
+    if (state.alertTimer) {
+      clearTimeout(state.alertTimer);
+      state.alertTimer = null;
+    }
+    if (!state.bannerText) {
+      addClass(banner, 'hidden');
+      removeClass(banner, 'person');
+      return;
+    }
+    el('alert-text').innerHTML = esc(state.bannerText);
+    if (state.bannerIsPerson) {
+      addClass(banner, 'person');
+    } else {
+      removeClass(banner, 'person');
+    }
+    removeClass(banner, 'hidden');
+    if (autoHideSec && autoHideSec > 0) {
+      state.alertTimer = setTimeout(function () {
+        state.alertTimer = null;
+        if (!state.bannerFromServer) {
+          addClass(banner, 'hidden');
+          removeClass(banner, 'person');
+        }
+      }, autoHideSec * 1000);
+    }
+  }
+
+  function clearIdleTimer() {
+    if (state.idleTimer) {
+      clearTimeout(state.idleTimer);
+      state.idleTimer = null;
+    }
+  }
+
+  function resetIdleTimer(ms) {
+    clearIdleTimer();
+    if (state.mode === 'photos') return;
+    state.idleTimer = setTimeout(function () {
+      state.idleTimer = null;
+      switchMode('photos', '', false);
+    }, ms || 120000);
+  }
+
+  function showDockTemp() {
+    var dock = el('photo-dock');
+    removeClass(dock, 'hidden');
+    if (state.dockTimer) {
+      clearTimeout(state.dockTimer);
+      state.dockTimer = null;
+    }
+    if (state.photos.length > 0 && state.mode === 'photos') {
+      state.dockTimer = setTimeout(function () {
+        state.dockTimer = null;
+        if (state.photos.length > 0 && state.mode === 'photos') {
+          addClass(dock, 'hidden');
+        }
+      }, 8000);
+    }
+  }
+
+  function switchMode(newMode, focusedCam, fromServer, idleMs) {
+    var target = newMode;
+    if (target === 'alert') {
+      target = focusedCam ? 'cameras' : 'photos';
+    }
+    if (target !== 'photos' && target !== 'kitchen' && target !== 'chores' && target !== 'cameras') {
+      target = 'photos';
+    }
+    state.mode = target;
+    state.focusedCamera = focusedCam || '';
+
+    var views = ['photos', 'kitchen', 'chores', 'cameras'];
+    for (var i = 0; i < views.length; i++) {
+      var v = el('view-' + views[i]);
+      if (views[i] === target) {
+        removeClass(v, 'hidden');
+      } else {
+        addClass(v, 'hidden');
+      }
+    }
+
+    if (target === 'photos') {
+      clearIdleTimer();
+      updatePhotoStageVisibility();
+    } else if (!fromServer) {
+      resetIdleTimer(idleMs || 120000);
+    } else {
+      resetIdleTimer(idleMs || 180000);
+    }
+
+    if (target === 'kitchen') {
+      renderKitchen();
+    } else if (target === 'chores') {
+      renderChores();
+    } else if (target === 'cameras') {
+      state.lastCamKey = '';
+      renderCameras();
+      refreshCameraSnapshots();
+      loadCameraEvents();
+    }
+  }
+
+  function updatePhotoStageVisibility() {
+    var photoStage = el('photo-stage');
+    var hearthStage = el('hearth-stage');
+    var nextBtn = el('dock-next');
+    var dock = el('photo-dock');
+    if (state.photos.length > 0) {
+      removeClass(photoStage, 'hidden');
+      addClass(hearthStage, 'hidden');
+      removeClass(nextBtn, 'hidden');
+      showDockTemp();
+    } else {
+      addClass(photoStage, 'hidden');
+      removeClass(hearthStage, 'hidden');
+      addClass(nextBtn, 'hidden');
+      if (state.dockTimer) {
+        clearTimeout(state.dockTimer);
+        state.dockTimer = null;
+      }
+      removeClass(dock, 'hidden');
+    }
+  }
+
+  function showSlide(index) {
+    if (!state.photos.length) return;
+    if (index < 0) index = 0;
+    if (index >= state.photos.length) index = 0;
+    state.photoIndex = index;
+    var item = state.photos[index];
+    var url = item.url;
+    var nextLayerId = state.activeLayer === 'a' ? 'b' : 'a';
+    var prevLayer = el('slide-' + state.activeLayer);
+    var nextLayer = el('slide-' + nextLayerId);
+    var nextBg = el('slide-' + nextLayerId + '-bg');
+    var nextFg = el('slide-' + nextLayerId + '-fg');
+
+    var probe = new Image();
+    probe.onload = function () {
+      nextBg.style.backgroundImage = 'url("' + url.replace(/"/g, '%22') + '")';
+      nextFg.src = url;
+      addClass(nextLayer, 'visible');
+      removeClass(prevLayer, 'visible');
+      state.activeLayer = nextLayerId;
+    };
+    probe.src = url;
+    state.lastSlideAt = new Date().getTime();
+  }
+
+  function renderAmbient() {
+    var w = state.weather;
+    if (w && w.ok !== false && w.temp !== undefined && w.temp !== null) {
+      var unit = w.unit || 'F';
+      var desc = WEATHER_TEXT[w.code] || 'Current';
+      var tempStr = Math.round(w.temp) + '&deg;' + esc(unit);
+      var hiloStr = '';
+      if (w.today_high !== undefined && w.today_low !== undefined) {
+        hiloStr = 'High ' + Math.round(w.today_high) + '&deg; / Low ' + Math.round(w.today_low) + '&deg;';
+      }
+      el('h-temp').innerHTML = tempStr;
+      el('h-wdesc').innerHTML = esc(desc) + (w.location ? ' &middot; ' + esc(w.location) : '');
+      el('h-whilo').innerHTML = hiloStr;
+      el('g-weather').innerHTML = tempStr + ' ' + esc(desc) + (hiloStr ? ' &middot; ' + hiloStr : '');
+    } else {
+      el('h-temp').innerHTML = '--&deg;';
+      el('h-wdesc').innerHTML = 'Weather unavailable';
+      el('h-whilo').innerHTML = '';
+      el('g-weather').innerHTML = '';
+    }
+
+    var dinner = getTonightMeal();
+    if (dinner) {
+      el('h-dinner').innerHTML = esc(dinner);
+      el('g-dinner').innerHTML = '<span class="lbl">Dinner:</span> ' + esc(dinner);
+      removeClass(el('g-dinner'), 'hidden');
+    } else {
+      el('h-dinner').innerHTML = 'Not planned yet';
+      addClass(el('g-dinner'), 'hidden');
+    }
+
+    var ev = getNextEvent();
+    if (ev && ev.title) {
+      el('h-event').innerHTML = esc(ev.title);
+      el('h-event-sub').innerHTML = esc(((ev.day || '') + ' ' + (ev.time || '')).replace(/^\s+|\s+$/g, ''));
+      el('g-event').innerHTML = '<span class="lbl">Next:</span> ' + esc(ev.title) + (ev.time ? ' (' + esc(ev.time) + ')' : '');
+      removeClass(el('g-event'), 'hidden');
+    } else {
+      el('h-event').innerHTML = 'Calendar is clear';
+      el('h-event-sub').innerHTML = '';
+      addClass(el('g-event'), 'hidden');
+    }
+
+    var openGroc = 0;
+    for (var i = 0; i < state.grocery.length; i++) {
+      if (!state.grocery[i].done) openGroc += 1;
+    }
+    var openChores = 0;
+    for (var j = 0; j < state.chores.length; j++) {
+      if (!state.chores[j].done) openChores += 1;
+    }
+    el('h-grocery-badge').innerHTML = 'Grocery: <strong>' + openGroc + '</strong> open';
+    el('h-chores-badge').innerHTML = 'Chores: <strong>' + openChores + '</strong> open';
+    if (state.camerasAvailable) {
+      el('h-cam-badge').innerHTML = 'Cameras: <strong>' + state.cameras.length + '</strong> online';
+    } else {
+      el('h-cam-badge').innerHTML = 'Cameras: offline';
+    }
+  }
+
+  function renderKitchen() {
+    var today = DAYS[new Date().getDay()];
+    var dinner = state.meals[today] || '';
+    el('k-tonight-label').innerHTML = esc(today + "'s Dinner");
+    el('k-tonight-val').innerHTML = dinner ? esc(dinner) : 'Not planned yet';
+
+    var mHtml = '';
+    for (var i = 0; i < MEAL_DAYS.length; i++) {
+      var d = MEAL_DAYS[i];
+      var val = state.meals[d] || '';
+      mHtml += '<div class="meal-row' + (d === today ? ' today' : '') + '">';
+      mHtml += '<span class="meal-day">' + esc(d) + '</span>';
+      mHtml += '<span class="meal-val' + (val ? '' : ' empty') + '">' + (val ? esc(val) : '&mdash;') + '</span>';
+      mHtml += '</div>';
+    }
+    el('k-meals-list').innerHTML = mHtml;
+
+    var gBox = el('k-grocery-list');
+    if (!state.grocery.length) {
+      gBox.innerHTML = '<div class="empty-state">Grocery list is empty.</div>';
+      return;
+    }
+    var gHtml = '';
+    for (var j = 0; j < state.grocery.length; j++) {
+      var item = state.grocery[j];
+      var done = !!item.done;
+      gHtml += '<div class="check-row' + (done ? ' done' : '') + '" data-groc-idx="' + j + '" data-groc-done="' + (done ? '1' : '0') + '">';
+      gHtml += '<div class="check-box">' + (done ? '&#10003;' : '') + '</div>';
+      gHtml += '<div class="check-text">' + esc(item.text) + '</div>';
+      gHtml += '</div>';
+    }
+    gBox.innerHTML = gHtml;
+  }
+
+  function memberColor(name) {
+    for (var i = 0; i < state.family.length; i++) {
+      if (state.family[i].name === name && state.family[i].color) {
+        return state.family[i].color;
+      }
+    }
+    return '#ff7a1a';
+  }
+
+  function renderChores() {
+    var fBox = el('c-family-bar');
+    var fHtml = '';
+    for (var i = 0; i < state.family.length; i++) {
+      var m = state.family[i];
+      fHtml += '<div class="member-chip">';
+      fHtml += '<span class="member-dot" style="background:' + esc(m.color || '#ff7a1a') + ';"></span>';
+      fHtml += '<span class="member-name">' + esc(m.name) + '</span>';
+      fHtml += '<span class="member-stars">&#9733; ' + esc(m.stars || 0) + '</span>';
+      fHtml += '</div>';
+    }
+    fBox.innerHTML = fHtml;
+
+    var cBox = el('c-chores-list');
+    if (!state.chores.length) {
+      cBox.innerHTML = '<div class="empty-state">No chores on the board right now.</div>';
+      return;
+    }
+    var cHtml = '';
+    for (var j = 0; j < state.chores.length; j++) {
+      var ch = state.chores[j];
+      var done = !!ch.done;
+      cHtml += '<div class="check-row' + (done ? ' done' : '') + '" data-chore-idx="' + j + '" data-chore-done="' + (done ? '1' : '0') + '">';
+      cHtml += '<div class="check-box">' + (done ? '&#10003;' : '') + '</div>';
+      cHtml += '<div class="check-text">' + esc(ch.title || '');
+      if (ch.day) {
+        cHtml += '<div class="check-meta">' + esc(ch.day) + '</div>';
+      }
+      cHtml += '</div>';
+      if (ch.assignee) {
+        cHtml += '<span class="pill" style="background:' + esc(memberColor(ch.assignee)) + ';">' + esc(ch.assignee) + '</span>';
+      }
+      if (ch.stars) {
+        cHtml += '<span class="star-tag">&#9733; ' + esc(ch.stars) + '</span>';
+      }
+      cHtml += '</div>';
+    }
+    cBox.innerHTML = cHtml;
+  }
+
+  function renderCameras() {
+    var dot = el('m-dot');
+    var st = el('m-status');
+    var allBtn = el('m-all-btn');
+    var grid = el('m-cam-grid');
+
+    removeClass(dot, 'on');
+    removeClass(dot, 'off');
+    if (state.camerasAvailable) {
+      addClass(dot, 'on');
+      st.innerHTML = state.cameras.length + ' camera' + (state.cameras.length === 1 ? '' : 's') + ' online';
+    } else {
+      addClass(dot, 'off');
+      st.innerHTML = 'Camera system offline';
+    }
+
+    if (state.focusedCamera && state.cameras.length > 1) {
+      removeClass(allBtn, 'hidden');
+    } else {
+      addClass(allBtn, 'hidden');
+    }
+
+    var displayCams = [];
+    if (state.camerasAvailable && state.cameras.length) {
+      if (state.focusedCamera) {
+        for (var i = 0; i < state.cameras.length; i++) {
+          if (state.cameras[i] === state.focusedCamera) {
+            displayCams.push(state.cameras[i]);
+            break;
+          }
+        }
+        if (!displayCams.length) {
+          displayCams = state.cameras.slice(0);
+        }
+      } else {
+        displayCams = state.cameras.slice(0);
+      }
+    }
+
+    var key = (state.camerasAvailable ? '1' : '0') + '|' + displayCams.join(',');
+    if (key === state.lastCamKey) return;
+    state.lastCamKey = key;
+
+    if (!state.camerasAvailable) {
+      grid.innerHTML = '<div class="cam-offline-card"><div class="cam-offline-title">Frigate Camera System Offline</div><div class="cam-offline-sub">Ember will automatically show live cameras and motion alerts once Frigate is reachable.</div></div>';
+      return;
+    }
+    if (!displayCams.length) {
+      grid.innerHTML = '<div class="cam-offline-card"><div class="cam-offline-title">No Cameras Found</div><div class="cam-offline-sub">No active cameras are configured in Frigate right now.</div></div>';
+      return;
+    }
+
+    var focusedClass = displayCams.length === 1 ? ' focused' : '';
+    var html = '';
+    for (var j = 0; j < displayCams.length; j++) {
+      var name = displayCams[j];
+      html += '<div class="cam-card' + focusedClass + '" data-cam-name="' + esc(name) + '">';
+      html += '<div class="cam-head"><span class="cam-name">' + esc(name) + '</span><span class="cam-stamp" id="cam-stamp-' + esc(name) + '">Loading...</span></div>';
+      html += '<div class="cam-img-box"><img class="cam-img" id="cam-img-' + esc(name) + '" alt="' + esc(name) + '"></div>';
+      html += '</div>';
+    }
+    grid.innerHTML = html;
+  }
+
+  function refreshCameraSnapshots() {
+    if (state.mode !== 'cameras' || !state.camerasAvailable) return;
+    var ts = new Date().getTime();
+    var targetCams = state.focusedCamera ? [state.focusedCamera] : state.cameras;
+    for (var i = 0; i < targetCams.length; i++) {
+      (function (cam) {
+        var img = el('cam-img-' + cam);
+        if (!img) return;
+        var probe = new Image();
+        probe.onload = function () {
+          img.src = probe.src;
+          var sp = el('cam-stamp-' + cam);
+          if (sp) {
+            sp.innerHTML = 'Updated ' + formatTimeParts(new Date()).full;
+          }
+        };
+        probe.onerror = function () {
+          var sp = el('cam-stamp-' + cam);
+          if (sp) sp.innerHTML = 'No signal';
+        };
+        probe.src = '/api/cameras/' + encodeURIComponent(cam) + '/snapshot.jpg?height=480&t=' + ts;
+      })(targetCams[i]);
+    }
+  }
+
+  function renderCameraEvents() {
+    var box = el('m-events-list');
+    if (!state.camEvents || !state.camEvents.length) {
+      box.innerHTML = '<div class="empty-state" style="padding:14px;">No recent detections.</div>';
+      return;
+    }
+    var html = '';
+    for (var i = 0; i < state.camEvents.length; i++) {
+      var e = state.camEvents[i];
+      html += '<div class="ev-row">';
+      html += '<span class="ev-label">' + esc(e.label || 'object') + '</span>';
+      html += '<span class="ev-time">' + esc(relTime(e.start)) + '</span>';
+      html += '<span class="ev-cam">' + esc(e.camera || '') + '</span>';
+      html += '</div>';
+    }
+    box.innerHTML = html;
+  }
+
+  function loadCameraStatus() {
+    xhrJson('GET', '/api/cameras/status', null, function (err, d) {
+      if (err || !d) {
+        state.camerasAvailable = false;
+        state.cameras = [];
+      } else {
+        state.camerasAvailable = !!d.available;
+        state.cameras = d.all || d.cameras || [];
+      }
+      renderAmbient();
+      if (state.mode === 'cameras') {
+        renderCameras();
+      }
+    });
+  }
+
+  function loadCameraEvents() {
+    if (!state.camerasAvailable) {
+      state.camEvents = [];
+      if (state.mode === 'cameras') renderCameraEvents();
+      return;
+    }
+    xhrJson('GET', '/api/cameras/events?hours=24&limit=8', null, function (err, d) {
+      if (err || !d) return;
+      state.camEvents = d.events || [];
+      if (state.mode === 'cameras') renderCameraEvents();
+    });
+  }
+
+  function pollMotionAlerts() {
+    if (!state.motionAlerts || !state.camerasAvailable) return;
+    xhrJson('GET', '/api/cameras/events?hours=0.05&limit=5', null, function (err, d) {
+      if (err || !d) return;
+      var evs = d.events || [];
+      var nowSec = new Date().getTime() / 1000;
+      if (!state.eventsPrimed) {
+        for (var i = 0; i < evs.length; i++) {
+          if (evs[i].id) state.seenEventIds[evs[i].id] = true;
+        }
+        state.eventsPrimed = true;
+        return;
+      }
+      for (var j = 0; j < evs.length; j++) {
+        var ev = evs[j];
+        var id = ev.id || '';
+        if (!id || state.seenEventIds[id]) continue;
+        state.seenEventIds[id] = true;
+        if (ev.label !== 'person') continue;
+        if (!ev.start || (nowSec - ev.start) > 90) continue;
+        var cam = ev.camera || '';
+        var lastAt = state.lastAlertByCam[cam] || 0;
+        if (nowSec - lastAt < 60) continue;
+        state.lastAlertByCam[cam] = nowSec;
+        showBanner('Person detected on ' + (cam || 'camera'), true, false, 45);
+        switchMode('cameras', cam, false, 45000);
+        break;
+      }
+    });
+  }
+
+  function loadPhotos() {
+    xhrJson('GET', '/api/photos', null, function (err, d) {
+      if (err || !d || !d.photos) return;
+      var imgs = [];
+      for (var i = 0; i < d.photos.length; i++) {
+        if (d.photos[i].type === 'image') imgs.push(d.photos[i]);
+      }
+      var prevLen = state.photos.length;
+      state.photos = imgs;
+      if (state.mode === 'photos') {
+        updatePhotoStageVisibility();
+      }
+      if (imgs.length > 0 && prevLen === 0) {
+        showSlide(0);
+      } else if (imgs.length > 0 && state.photoIndex >= imgs.length) {
+        showSlide(0);
+      }
+    });
+  }
+
+  function loadDashboardData() {
+    xhrJson('GET', '/api/settings', null, function (err, d) {
+      if (!err && d && d.time_format) {
+        state.timeFormat = d.time_format;
+        updateClock();
+      }
+    });
+    xhrJson('GET', '/api/weather', null, function (err, d) {
+      if (!err && d) {
+        state.weather = d;
+        renderAmbient();
+      }
+    });
+    xhrJson('GET', '/api/meals', null, function (err, d) {
+      if (!err && d && d.meals && d.meals.days) {
+        state.meals = d.meals.days;
+        renderAmbient();
+        if (state.mode === 'kitchen') renderKitchen();
+      }
+    });
+    xhrJson('GET', '/api/calendar', null, function (err, d) {
+      if (!err && d && d.length !== undefined) {
+        state.calendar = d;
+        renderAmbient();
+      }
+    });
+    xhrJson('GET', '/api/lists', null, function (err, d) {
+      if (!err && d && d.lists) {
+        state.grocery = d.lists.grocery || [];
+        renderAmbient();
+        if (state.mode === 'kitchen') renderKitchen();
+      }
+    });
+    xhrJson('GET', '/api/family', null, function (err, d) {
+      if (!err && d && d.length !== undefined) {
+        state.family = d;
+        if (state.mode === 'chores') renderChores();
+      }
+    });
+    xhrJson('GET', '/api/chores', null, function (err, d) {
+      if (!err && d && d.length !== undefined) {
+        state.chores = d;
+        renderAmbient();
+        if (state.mode === 'chores') renderChores();
+      }
+    });
+  }
+
+  function pollFrameState() {
+    xhrJson('GET', '/api/frame/state', null, function (err, d) {
+      if (err || !d || !d.state) return;
+      var st = d.state;
+      var updated = Number(st.updated_at || 0);
+      state.motionAlerts = st.motion_alerts !== false;
+      updateAlertsButtons();
+
+      if (state.lastServerUpdatedAt === null) {
+        state.lastServerUpdatedAt = updated;
+        if (st.mode && st.mode !== 'photos') {
+          var ttlMs = st.expires_at ? Math.max(5000, Math.floor((st.expires_at - (d.server_time || updated)) * 1000)) : 180000;
+          switchMode(st.mode, st.camera || '', true, ttlMs);
+        }
+        if (st.message) {
+          showBanner(st.message, st.mode === 'alert' && !!st.camera, true, 0);
+        }
+        return;
+      }
+
+      if (updated > state.lastServerUpdatedAt) {
+        state.lastServerUpdatedAt = updated;
+        var nextMode = st.mode || 'photos';
+        var nextCam = st.camera || '';
+        var nextMsg = st.message || '';
+        if (nextMode === 'photos') {
+          showBanner('', false, false, 0);
+          switchMode('photos', '', true);
+        } else {
+          var dur = st.expires_at ? Math.max(5000, Math.floor((st.expires_at - (d.server_time || updated)) * 1000)) : 180000;
+          switchMode(nextMode, nextCam, true, dur);
+          showBanner(nextMsg, nextMode === 'alert' && !!nextCam, true, 0);
+        }
+      }
+    });
+  }
+
+  function toggleAlerts() {
+    var nextVal = !state.motionAlerts;
+    state.motionAlerts = nextVal;
+    updateAlertsButtons();
+    xhrJson('POST', '/api/frame/state', { motion_alerts: nextVal, source: 'frame_touch' }, function () {});
+  }
+
+  function bindEvents() {
+    document.body.addEventListener('click', function (evt) {
+      var target = evt.target;
+      while (target && target !== document.body) {
+        if (target.id === 'alert-dismiss') {
+          var wasServer = state.bannerFromServer;
+          showBanner('', false, false, 0);
+          if (wasServer) {
+            xhrJson('POST', '/api/frame/clear', {}, function () {});
+          }
+          if (state.mode === 'cameras') {
+            switchMode('photos', '', false);
+          }
+          return;
+        }
+        if (target.id === 'dock-next') {
+          if (state.photos.length) showSlide(state.photoIndex + 1);
+          showDockTemp();
+          return;
+        }
+        if (target.id === 'dock-alerts' || target.getAttribute('data-alerts-toggle') === '1') {
+          toggleAlerts();
+          if (state.mode === 'photos') showDockTemp();
+          else resetIdleTimer(120000);
+          return;
+        }
+        if (target.id === 'm-all-btn') {
+          state.focusedCamera = '';
+          state.lastCamKey = '';
+          renderCameras();
+          refreshCameraSnapshots();
+          resetIdleTimer(120000);
+          return;
+        }
+        if (target.id === 'm-photos-btn') {
+          switchMode('photos', '', false);
+          return;
+        }
+        var nav = target.getAttribute('data-nav');
+        if (nav) {
+          if (nav === 'photos' && state.bannerFromServer) {
+            showBanner('', false, false, 0);
+            xhrJson('POST', '/api/frame/clear', {}, function () {});
+          }
+          switchMode(nav, '', false);
+          return;
+        }
+        var grocIdx = target.getAttribute('data-groc-idx');
+        if (grocIdx !== null) {
+          var gDone = target.getAttribute('data-groc-done') === '1';
+          xhrJson('PUT', '/api/lists/grocery/' + grocIdx, { done: !gDone }, function () {
+            loadDashboardData();
+          });
+          resetIdleTimer(120000);
+          return;
+        }
+        var choreIdx = target.getAttribute('data-chore-idx');
+        if (choreIdx !== null) {
+          var cDone = target.getAttribute('data-chore-done') === '1';
+          xhrJson('POST', '/api/chores/' + choreIdx + '/done', { done: !cDone }, function () {
+            loadDashboardData();
+          });
+          resetIdleTimer(120000);
+          return;
+        }
+        var camName = target.getAttribute('data-cam-name');
+        if (camName && state.mode === 'cameras') {
+          state.focusedCamera = state.focusedCamera === camName ? '' : camName;
+          state.lastCamKey = '';
+          renderCameras();
+          refreshCameraSnapshots();
+          resetIdleTimer(120000);
+          return;
+        }
+        target = target.parentNode;
+      }
+
+      if (state.mode === 'photos') {
+        showDockTemp();
+      } else {
+        resetIdleTimer(120000);
+      }
+    }, false);
+  }
+
+  function tick() {
+    var nowMs = new Date().getTime();
+    updateClock();
+
+    if (nowMs - state.lastSlideAt >= 20000 && state.mode === 'photos' && state.photos.length > 1) {
+      showSlide(state.photoIndex + 1);
+    }
+    if (state.mode === 'cameras' && state.camerasAvailable && nowMs - state.lastSnapTick >= 2500) {
+      state.lastSnapTick = nowMs;
+      refreshCameraSnapshots();
+    }
+    if (state.mode === 'cameras' && nowMs - state.lastEventsPoll >= 6000) {
+      state.lastEventsPoll = nowMs;
+      loadCameraEvents();
+    }
+    var camCheckInterval = state.camerasAvailable ? 15000 : 30000;
+    if (nowMs - state.lastCamCheckAt >= camCheckInterval) {
+      state.lastCamCheckAt = nowMs;
+      loadCameraStatus();
+    }
+    if (state.camerasAvailable && state.motionAlerts && nowMs - state.lastMotionPoll >= 6000) {
+      state.lastMotionPoll = nowMs;
+      pollMotionAlerts();
+    }
+    if (nowMs - state.lastPhotoPoll >= 60000) {
+      state.lastPhotoPoll = nowMs;
+      loadPhotos();
+    }
+    if (nowMs - state.lastDataPoll >= 15000) {
+      state.lastDataPoll = nowMs;
+      loadDashboardData();
+    }
+  }
+
+  function init() {
+    var nowMs = new Date().getTime();
+    state.lastSlideAt = nowMs;
+    state.lastCamCheckAt = nowMs;
+    state.lastMotionPoll = nowMs;
+    state.lastEventsPoll = nowMs;
+    state.lastPhotoPoll = nowMs;
+    state.lastDataPoll = nowMs;
+
+    bindEvents();
+    updateClock();
+    updateAlertsButtons();
+    updatePhotoStageVisibility();
+    loadPhotos();
+    loadDashboardData();
+    loadCameraStatus();
+    pollFrameState();
+
+    setInterval(pollFrameState, 2000);
+    setInterval(tick, 1000);
+  }
+
+  init();
+})();
+</script>
+</body>
+</html>

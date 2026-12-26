@@ -1,6 +1,7 @@
 import json
 import os
 import re
+import time
 import urllib.request
 import urllib.parse
 from datetime import datetime, timedelta, timezone
@@ -260,6 +261,42 @@ TOOLS = [
             },
         },
     },
+    {
+        "type": "function",
+        "function": {
+            "name": "control_frame",
+            "description": (
+                "Control the companion Skylight digital frame display. Use this when the user asks "
+                "to show photos/slideshow, kitchen/grocery list/meal plan, chores/stars, cameras, "
+                "a specific camera, or a message on the frame, or to turn motion alerts on or off."
+            ),
+            "parameters": {
+                "type": "object",
+                "properties": {
+                    "mode": {
+                        "type": "string",
+                        "description": "Display mode: 'photos', 'kitchen', 'chores', 'cameras', or 'alert'.",
+                    },
+                    "camera": {
+                        "type": "string",
+                        "description": "Optional camera name to focus when mode is 'cameras' or 'alert'.",
+                    },
+                    "message": {
+                        "type": "string",
+                        "description": "Optional short banner message to display on the frame.",
+                    },
+                    "duration_minutes": {
+                        "type": "number",
+                        "description": "Optional number of minutes before returning to photos (default 3 min for views, 45s for alerts).",
+                    },
+                    "motion_alerts": {
+                        "type": "boolean",
+                        "description": "Optional toggle to enable or disable automatic camera pop-up on person detection.",
+                    },
+                },
+            },
+        },
+    },
 ]
 
 
@@ -313,6 +350,27 @@ def _run_tool(name, args):
         if cam:
             cam = cameras.resolve_camera(cam) or cam
         return cameras.activity_summary(cam, hours=hours, person_only=person_only)
+    elif name == "control_frame":
+        dur_min = args.get("duration_minutes")
+        duration_sec = float(dur_min) * 60.0 if dur_min is not None else None
+        res = _update_frame_state(
+            mode=args.get("mode"),
+            camera=args.get("camera"),
+            message=args.get("message"),
+            source="chat",
+            duration_sec=duration_sec,
+            motion_alerts=args.get("motion_alerts"),
+        )
+        if not res.get("ok"):
+            return res.get("error") or "Could not update the frame."
+        st = res["state"]
+        if args.get("mode") is None and args.get("motion_alerts") is not None:
+            return "Motion alerts on the frame are now " + ("on." if st["motion_alerts"] else "off.")
+        if st.get("camera") and st.get("mode") in ("cameras", "alert"):
+            return f"Showing {st['camera']} camera on the frame."
+        if st.get("message") and st.get("mode") == "alert":
+            return f"Displayed message on the frame: {st['message']}"
+        return f"Switched the frame to {st['mode']}."
     return None
 
 
@@ -348,7 +406,7 @@ def api_chat(req: ChatRequest):
     today = datetime.now().strftime("%A, %B %d, %Y")
     settings = _load_settings()
     messages = [
-        {"role": "system", "content": f"Today is {today}. You are Ember, the warm, self-hosted family assistant — the light from within the home. You help the family stay organized and connected. Answer in one short sentence, warm and plain-spoken. No emoji. When the user asks you to add a note, chore, or calendar event, use the appropriate tool to actually save it. For calendar events, resolve relative dates (like 'Friday' or 'tomorrow') against today's date ({today}); never default to a past year. You have access to the home cameras: use list_cameras to see what exists, look_at_camera to see what is happening RIGHT NOW (a live picture is attached and you describe only what is actually visible), and check_activity for questions about the past such as whether anyone came to the door or what happened yesterday. Never invent camera details; if a tool returns nothing, say so plainly."},
+        {"role": "system", "content": f"Today is {today}. You are Ember, the warm, self-hosted family assistant — the light from within the home. You help the family stay organized and connected. Answer in one short sentence, warm and plain-spoken. No emoji. When the user asks you to add a note, chore, or calendar event, use the appropriate tool to actually save it. For calendar events, resolve relative dates (like 'Friday' or 'tomorrow') against today's date ({today}); never default to a past year. You have access to the home cameras: use list_cameras to see what exists, look_at_camera to see what is happening RIGHT NOW (a live picture is attached and you describe only what is actually visible), and check_activity for questions about the past such as whether anyone came to the door or what happened yesterday. Never invent camera details; if a tool returns nothing, say so plainly. You can control the companion Skylight frame using control_frame when asked to show photos, kitchen/grocery/meals, chores, cameras, or a message on the frame, or to toggle motion alerts."},
         {"role": "user", "content": req.content},
     ]
     fmt = llm.tool_format(settings)
@@ -1156,6 +1214,190 @@ async def suggest_meals(request: Request):
         return {"ok": True, "plan": plan}
     except Exception as e:
         return {"ok": False, "error": str(e)}
+
+
+# ---------------------------------------------------------------------------
+# Companion Frame (Skylight 100-FRM) state & remote control
+# ---------------------------------------------------------------------------
+
+FRAME_MODES = ("photos", "kitchen", "chores", "cameras", "alert")
+FRAME_MODE_ALIASES = {
+    "photo": "photos",
+    "slideshow": "photos",
+    "home": "photos",
+    "idle": "photos",
+    "ambient": "photos",
+    "clear": "photos",
+    "grocery": "kitchen",
+    "groceries": "kitchen",
+    "meals": "kitchen",
+    "meal": "kitchen",
+    "meal_plan": "kitchen",
+    "dinner": "kitchen",
+    "chore": "chores",
+    "stars": "chores",
+    "rewards": "chores",
+    "camera": "cameras",
+    "cams": "cameras",
+    "security": "cameras",
+    "warning": "alert",
+    "notify": "alert",
+    "notification": "alert",
+    "message": "alert",
+}
+
+DEFAULT_FRAME_STATE = {
+    "mode": "photos",
+    "camera": "",
+    "message": "",
+    "source": "default",
+    "updated_at": 0.0,
+    "expires_at": None,
+    "motion_alerts": True,
+}
+
+
+def _save_atomic(name, data):
+    os.makedirs(DATA_DIR, exist_ok=True)
+    dst = os.path.join(DATA_DIR, name)
+    tmp = dst + ".tmp"
+    with open(tmp, "w") as f:
+        json.dump(data, f, indent=2)
+    os.replace(tmp, dst)
+
+
+def _normalize_frame_mode(raw):
+    if raw is None:
+        return None
+    m = str(raw).strip().lower()
+    if not m:
+        return None
+    m = FRAME_MODE_ALIASES.get(m, m)
+    if m not in FRAME_MODES:
+        return False
+    return m
+
+
+def _load_frame_state():
+    raw = _load("frame_state.json", {})
+    state = dict(DEFAULT_FRAME_STATE)
+    if isinstance(raw, dict):
+        state.update({k: raw[k] for k in DEFAULT_FRAME_STATE if k in raw})
+    if state.get("mode") not in FRAME_MODES:
+        state["mode"] = "photos"
+    exp = state.get("expires_at")
+    if isinstance(exp, (int, float)) and state["mode"] != "photos" and time.time() > float(exp):
+        state["mode"] = "photos"
+        state["camera"] = ""
+        state["message"] = ""
+        state["expires_at"] = None
+        state["source"] = "auto_expire"
+        state["updated_at"] = time.time()
+        _save_atomic("frame_state.json", state)
+    return state
+
+
+def _update_frame_state(
+    mode=None,
+    camera=None,
+    message=None,
+    source="api",
+    duration_sec=None,
+    sticky=False,
+    motion_alerts=None,
+):
+    state = _load_frame_state()
+    norm_mode = _normalize_frame_mode(mode)
+    if norm_mode is False:
+        return {"ok": False, "error": f"Unknown frame mode: {mode!r}. Valid modes: {', '.join(FRAME_MODES)}."}
+
+    mode_changed = False
+    if norm_mode is not None:
+        state["mode"] = norm_mode
+        mode_changed = True
+        if norm_mode == "photos":
+            state["camera"] = ""
+            state["message"] = ""
+            state["expires_at"] = None
+        elif camera is None:
+            state["camera"] = ""
+        if norm_mode != "photos" and message is None:
+            state["message"] = ""
+
+    if camera is not None:
+        cam_str = str(camera).strip()
+        if cam_str:
+            state["camera"] = cameras.resolve_camera(cam_str) or cam_str
+        else:
+            state["camera"] = ""
+
+    if message is not None:
+        state["message"] = str(message).strip()[:240]
+
+    if isinstance(motion_alerts, bool):
+        state["motion_alerts"] = motion_alerts
+
+    if state["mode"] == "photos" or sticky:
+        state["expires_at"] = None
+    elif duration_sec is not None:
+        try:
+            d = float(duration_sec)
+            state["expires_at"] = (time.time() + d) if d > 0 else None
+        except (TypeError, ValueError):
+            return {"ok": False, "error": "duration_sec must be a number"}
+    elif mode_changed:
+        default_ttl = 45.0 if state["mode"] == "alert" else 180.0
+        state["expires_at"] = time.time() + default_ttl
+
+    state["source"] = str(source or "api")
+    state["updated_at"] = time.time()
+    _save_atomic("frame_state.json", state)
+    return {"ok": True, "state": state}
+
+
+@app.get("/api/frame/state")
+def get_frame_state():
+    return {"ok": True, "state": _load_frame_state(), "server_time": time.time()}
+
+
+@app.post("/api/frame/state")
+@app.put("/api/frame/state")
+async def set_frame_state(request: Request):
+    try:
+        body = await request.json()
+    except Exception:
+        body = {}
+    if not isinstance(body, dict):
+        return {"ok": False, "error": "JSON object required"}
+    duration_sec = body.get("duration_sec")
+    if duration_sec is None and body.get("duration_minutes") is not None:
+        try:
+            duration_sec = float(body["duration_minutes"]) * 60.0
+        except (TypeError, ValueError):
+            return {"ok": False, "error": "duration_minutes must be a number"}
+    motion_alerts = body.get("motion_alerts")
+    if motion_alerts is not None and not isinstance(motion_alerts, bool):
+        return {"ok": False, "error": "motion_alerts must be a boolean"}
+    return _update_frame_state(
+        mode=body.get("mode"),
+        camera=body.get("camera") if "camera" in body else None,
+        message=body.get("message") if "message" in body else None,
+        source=body.get("source") or "api",
+        duration_sec=duration_sec,
+        sticky=bool(body.get("sticky", False)),
+        motion_alerts=motion_alerts,
+    )
+
+
+@app.post("/api/frame/clear")
+def clear_frame_state():
+    return _update_frame_state(
+        mode="photos",
+        camera="",
+        message="",
+        source="clear",
+        sticky=True,
+    )
 
 
 app.mount("/photos", StaticFiles(directory=PHOTOS_DIR), name="photos")

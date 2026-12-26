@@ -443,6 +443,42 @@ TOOLS = [
             },
         },
     },
+    {
+        "type": "function",
+        "function": {
+            "name": "control_frame",
+            "description": (
+                "Control the companion Skylight digital frame display. Use this when the user asks "
+                "to show photos/slideshow, kitchen/grocery list/meal plan, chores/stars, cameras, "
+                "a specific camera, or a short message on the frame, or to turn motion alerts on or off."
+            ),
+            "parameters": {
+                "type": "object",
+                "properties": {
+                    "mode": {
+                        "type": "string",
+                        "description": "Display mode: 'photos', 'kitchen', 'chores', 'cameras', or 'alert'.",
+                    },
+                    "camera": {
+                        "type": "string",
+                        "description": "Optional camera name to focus when mode is 'cameras' or 'alert'.",
+                    },
+                    "message": {
+                        "type": "string",
+                        "description": "Optional short banner message to display on the frame.",
+                    },
+                    "duration_minutes": {
+                        "type": "number",
+                        "description": "Optional number of minutes before returning to photos (default 3 min for views, 45s for alerts).",
+                    },
+                    "motion_alerts": {
+                        "type": "boolean",
+                        "description": "Optional toggle to enable or disable automatic camera pop-up on person detection.",
+                    },
+                },
+            },
+        },
+    },
 ]
 
 
@@ -825,6 +861,8 @@ def run_tool(name, args):
             resolved = cameras.resolve_camera(cam)
             cam = resolved or cam
         return cameras.activity_summary(cam, hours=hours, person_only=person_only)
+    elif name == "control_frame":
+        return _tool_control_frame(args)
     # --- development mode (registered only when dev_mode is on) -------------
     elif name == "dev_list_files":
         return "Editable files: " + ", ".join(devmode.list_files())
@@ -879,6 +917,77 @@ def _tool_look_at_camera(args):
     print(f"[camera] captured frame from {cam} for vision", flush=True)
     return (f"Live frame captured from {cam}. The image is attached to the "
             f"next message — describe what you actually see in it.")
+
+
+def _tool_control_frame(args):
+    """Send a mode/alert/message command to the companion Skylight frame."""
+    payload = {"source": "voice"}
+    for k in ("mode", "camera", "message", "duration_minutes", "motion_alerts"):
+        if k in args and args.get(k) is not None:
+            payload[k] = args.get(k)
+    try:
+        req = urllib.request.Request(
+            BACKEND_URL + "/api/frame/state",
+            data=json.dumps(payload).encode("utf-8"),
+            headers={"Content-Type": "application/json"},
+            method="POST",
+        )
+        with urllib.request.urlopen(req, timeout=4) as r:
+            res = json.loads(r.read().decode("utf-8"))
+        if not res.get("ok"):
+            return res.get("error") or "Could not update the frame."
+        st = res.get("state") or {}
+    except Exception:
+        # Fallback: atomic write directly to frame_state.json if backend is momentarily busy
+        aliases = {
+            "photo": "photos", "slideshow": "photos", "home": "photos", "idle": "photos",
+            "grocery": "kitchen", "groceries": "kitchen", "meals": "kitchen", "meal_plan": "kitchen",
+            "chore": "chores", "stars": "chores",
+            "camera": "cameras", "cams": "cameras", "security": "cameras",
+            "notify": "alert", "message": "alert",
+        }
+        cur = _load_json("frame_state.json", {
+            "mode": "photos", "camera": "", "message": "", "source": "default",
+            "updated_at": 0.0, "expires_at": None, "motion_alerts": True,
+        })
+        if "mode" in payload:
+            m = str(payload["mode"]).strip().lower()
+            m = aliases.get(m, m)
+            if m not in ("photos", "kitchen", "chores", "cameras", "alert"):
+                return f"Unknown frame mode '{payload['mode']}'."
+            cur["mode"] = m
+            if m == "photos":
+                cur["camera"] = ""
+                cur["message"] = ""
+                cur["expires_at"] = None
+            else:
+                dur = payload.get("duration_minutes")
+                ttl = float(dur) * 60.0 if dur is not None else (45.0 if m == "alert" else 180.0)
+                cur["expires_at"] = time.time() + ttl if ttl > 0 else None
+        if "camera" in payload:
+            cam_s = str(payload["camera"]).strip()
+            cur["camera"] = (cameras.resolve_camera(cam_s) or cam_s) if cam_s else ""
+        if "message" in payload:
+            cur["message"] = str(payload["message"]).strip()[:240]
+        if isinstance(payload.get("motion_alerts"), bool):
+            cur["motion_alerts"] = payload["motion_alerts"]
+        cur["source"] = "voice"
+        cur["updated_at"] = time.time()
+        os.makedirs(DATA_DIR, exist_ok=True)
+        dst = os.path.join(DATA_DIR, "frame_state.json")
+        tmp = dst + ".tmp"
+        with open(tmp, "w") as f:
+            json.dump(cur, f, indent=2)
+        os.replace(tmp, dst)
+        st = cur
+
+    if args.get("mode") is None and args.get("motion_alerts") is not None:
+        return "Motion alerts on the frame are now " + ("on." if st.get("motion_alerts") else "off.")
+    if st.get("camera") and st.get("mode") in ("cameras", "alert"):
+        return f"Showing {st['camera']} camera on the frame."
+    if st.get("message") and st.get("mode") == "alert":
+        return f"Displayed on the frame: {st['message']}."
+    return f"Switched the frame to {st.get('mode', 'photos')}."
 
 
 def confirmation_for(results):
@@ -1089,7 +1198,9 @@ def _build_system_prompt():
         "attached and you describe only what is actually visible in it. "
         "Use check_activity for questions about the PAST (did anyone come to the door, what "
         "happened yesterday, any activity overnight); it reports detected events over a time window. "
-        "Never invent camera details: if a tool returns no events or no picture, say so plainly."
+        "Never invent camera details: if a tool returns no events or no picture, say so plainly. "
+        "You can also control the companion Skylight digital frame using control_frame when asked to show "
+        "photos, kitchen, grocery list, meal plan, chores, cameras, or a message on the frame, or to toggle motion alerts."
     )
     if devmode.is_enabled(settings):
         system += (
