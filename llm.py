@@ -116,14 +116,48 @@ def _default_model(provider, settings):
     return DEFAULT_LOCAL_MODEL
 
 
-def _ollama_client(host, key):
+def _ollama_client(host, key, timeout=None):
     from ollama import Client
     headers = {"Authorization": "Bearer " + key} if key else None
+    if timeout is not None:
+        try:
+            return Client(host=host, headers=headers, timeout=timeout)
+        except TypeError:
+            pass
     return Client(host=host, headers=headers)
 
 
-def _chat_ollama(messages, model, host, key, tools, options):
-    client = _ollama_client(host, key)
+def _local_ollama_hosts():
+    primary = os.environ.get("OLLAMA_HOST", "http://localhost:11434").strip()
+    raw_fallbacks = os.environ.get("OLLAMA_FALLBACK_HOST", "")
+    hosts = []
+    for candidate in [primary] + raw_fallbacks.split(","):
+        h = candidate.strip().rstrip("/")
+        if h and h not in hosts:
+            hosts.append(h)
+    return hosts or ["http://localhost:11434"]
+
+
+def _is_connection_error(exc):
+    if isinstance(exc, (OSError, ConnectionError, TimeoutError)):
+        return True
+    name = type(exc).__name__
+    msg = str(exc)
+    markers = (
+        "Failed to connect to Ollama",
+        "ConnectError",
+        "ConnectTimeout",
+        "ReadTimeout",
+        "Network is unreachable",
+        "No route to host",
+        "Connection refused",
+        "Connection reset",
+    )
+    return any(m in name or m in msg for m in markers)
+
+
+def _chat_ollama(messages, model, host, key, tools, options, timeout=None):
+    client = _ollama_client(host, key, timeout=timeout)
     kwargs = {"model": model, "messages": messages}
     if tools:
         kwargs["tools"] = tools
@@ -244,8 +278,26 @@ def chat(messages, *, settings, tools=None, options=None):
         options = {"num_ctx": int(num_ctx)}
 
     if provider == PROVIDER_LOCAL:
-        host = os.environ.get("OLLAMA_HOST", "http://localhost:11434")
-        return _chat_ollama(messages, model, host, key, tools, options)
+        hosts = _local_ollama_hosts()
+        timeout = None
+        if len(hosts) > 1:
+            try:
+                import httpx
+                timeout = httpx.Timeout(REQUEST_TIMEOUT, connect=5.0)
+            except Exception:
+                timeout = 5.0
+        last_err = None
+        for idx, host in enumerate(hosts):
+            try:
+                return _chat_ollama(messages, model, host, key, tools, options, timeout=timeout)
+            except Exception as exc:
+                if _is_connection_error(exc) and idx < len(hosts) - 1:
+                    last_err = exc
+                    print(f"[llm] primary host {host} unreachable, trying fallback...", flush=True)
+                    continue
+                raise
+        if last_err is not None:
+            raise last_err
 
     # provider == "api"
     entry = _api_provider(settings)

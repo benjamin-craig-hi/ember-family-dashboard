@@ -106,5 +106,31 @@ class FrameStateTests(unittest.TestCase):
         self.assertNotIn("fetch(", js, "fetch() unsupported in Chromium 39")
 
 
+class LocalOllamaFailoverTests(unittest.TestCase):
+    def test_failover_to_fallback_host_on_connection_error(self):
+        import llm
+
+        calls = []
+
+        def fake_chat_ollama(messages, model, host, key, tools, options, timeout=None):
+            calls.append(host)
+            if len(calls) == 1:
+                raise ConnectionError("Failed to connect to Ollama")
+            return llm.ChatResult("ok", [], model)
+
+        env = {
+            "OLLAMA_HOST": "http://10.0.0.247:11434",
+            "OLLAMA_FALLBACK_HOST": "http://100.78.121.20:11434",
+        }
+        with mock.patch.dict(os.environ, env, clear=False), \
+             mock.patch.object(llm, "_chat_ollama", side_effect=fake_chat_ollama):
+            res = llm.chat(
+                [{"role": "user", "content": "hi"}],
+                settings={"llm_provider": "local", "llm_model": "qwen2.5:7b", "llm_num_ctx": 8192},
+            )
+        self.assertEqual(res.content, "ok")
+        self.assertEqual(calls, ["http://10.0.0.247:11434", "http://100.78.121.20:11434"])
+
+
 if __name__ == "__main__":
     unittest.main()
